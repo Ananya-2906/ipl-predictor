@@ -1,0 +1,7 @@
+,coef,ci_low,ci_high,odds_ratio,excludes_zero
+team_a_bats_first,-0.234,-0.377,-0.103,0.791,True
+h2h_a,0.001,-0.141,0.146,1.001,False
+team_a_won_toss,0.028,-0.106,0.171,1.028,False
+venue_diff,0.072,-0.08,0.216,1.075,False
+form_diff,0.103,-0.049,0.245,1.109,False
+home,0.184,0.046,0.332,1.202,True
