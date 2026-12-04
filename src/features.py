@@ -86,42 +86,52 @@ def is_home(team: str, venue: str, season: int) -> int:
     return int(venue in HOME_GROUNDS.get(team, set()))
 
 
-def build_features(df: pd.DataFrame) -> pd.DataFrame:
-    """df must be sorted by date and already oriented."""
-    recent = defaultdict(lambda: deque(maxlen=FORM_WINDOW))  # team -> last results (1/0)
-    h2h = defaultdict(lambda: [0, 0])                        # (team, opponent) -> [wins, games]
-    at_venue = defaultdict(lambda: [0, 0])                   # (team, venue) -> [wins, games]
+class History:
+    """Running record of past results. Training and the app both use this class,
+    so features are computed by exactly the same code in both places."""
 
-    rows = []
-    for m in df.itertuples(index=False):
-        a, b, v = m.team_a, m.team_b, m.venue
+    def __init__(self):
+        self.recent = defaultdict(lambda: deque(maxlen=FORM_WINDOW))  # team -> last results (1/0)
+        self.h2h = defaultdict(lambda: [0, 0])                        # (team, opp) -> [wins, games]
+        self.at_venue = defaultdict(lambda: [0, 0])                   # (team, venue) -> [wins, games]
 
-        # 1) Read features from history (matches strictly before this one).
-        form_a = smoothed_rate(sum(recent[a]), len(recent[a]))
-        form_b = smoothed_rate(sum(recent[b]), len(recent[b]))
-        venue_a = smoothed_rate(*at_venue[(a, v)])
-        venue_b = smoothed_rate(*at_venue[(b, v)])
-        a_won_toss = int(m.toss_winner == a)
-        rows.append({
+    def features(self, a: str, b: str, venue: str, season: int,
+                 toss_winner: str, toss_decision: str) -> dict:
+        """Features for a match between a and b, using only results added so far."""
+        form_a = smoothed_rate(sum(self.recent[a]), len(self.recent[a]))
+        form_b = smoothed_rate(sum(self.recent[b]), len(self.recent[b]))
+        a_won_toss = int(toss_winner == a)
+        return {
             "form_diff": form_a - form_b,
-            "h2h_a": smoothed_rate(*h2h[(a, b)]),
-            "venue_diff": venue_a - venue_b,
-            "home": is_home(a, v, m.season) - is_home(b, v, m.season),
+            "h2h_a": smoothed_rate(*self.h2h[(a, b)]),
+            "venue_diff": smoothed_rate(*self.at_venue[(a, venue)])
+                          - smoothed_rate(*self.at_venue[(b, venue)]),
+            "home": is_home(a, venue, season) - is_home(b, venue, season),
             "team_a_won_toss": a_won_toss,
             # a bats first if (a won toss AND chose bat) or (a lost toss AND b chose field)
-            "team_a_bats_first": int(a_won_toss == (m.toss_decision == "bat")),
-        })
+            "team_a_bats_first": int(a_won_toss == (toss_decision == "bat")),
+        }
 
-        # 2) Only now add this match's result to the history.
-        a_won = m.target
-        recent[a].append(a_won)
-        recent[b].append(1 - a_won)
+    def add_result(self, a: str, b: str, venue: str, a_won: int) -> None:
+        self.recent[a].append(a_won)
+        self.recent[b].append(1 - a_won)
         for team, opp, won in [(a, b, a_won), (b, a, 1 - a_won)]:
-            h2h[(team, opp)][0] += won
-            h2h[(team, opp)][1] += 1
-            at_venue[(team, v)][0] += won
-            at_venue[(team, v)][1] += 1
+            self.h2h[(team, opp)][0] += won
+            self.h2h[(team, opp)][1] += 1
+            self.at_venue[(team, venue)][0] += won
+            self.at_venue[(team, venue)][1] += 1
 
+
+def build_features(df: pd.DataFrame) -> pd.DataFrame:
+    """df must be sorted by date and already oriented."""
+    hist = History()
+    rows = []
+    for m in df.itertuples(index=False):
+        # 1) Read features from history (matches strictly before this one).
+        rows.append(hist.features(m.team_a, m.team_b, m.venue, m.season,
+                                  m.toss_winner, m.toss_decision))
+        # 2) Only now add this match's result to the history.
+        hist.add_result(m.team_a, m.team_b, m.venue, m.target)
     return pd.concat([df.reset_index(drop=True), pd.DataFrame(rows)], axis=1)
 
 
