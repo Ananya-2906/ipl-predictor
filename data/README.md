@@ -28,4 +28,5 @@ for f in ["matches.csv", "deliveries.csv"]:
     shutil.copy(os.path.join(path, f), "data/raw/")
 ```
 
-`data/processed/` is created by the pipeline and is not committed.
+`data/processed/` is created by the pipeline. Its two small CSVs are committed so the
+Streamlit app can run online without the raw data; rerun the pipeline to regenerate them.
