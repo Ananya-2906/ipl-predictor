@@ -5,6 +5,7 @@ Run from the project root:  streamlit run app.py
 import sys
 from pathlib import Path
 
+import altair as alt
 import joblib
 import numpy as np
 import pandas as pd
@@ -17,11 +18,11 @@ from features import (CLEAN_PATH, FEATURE_COLUMNS, FEATURES_PATH, HOME_GROUNDS, 
 from train import MODEL_PATH, make_models  # noqa: E402
 
 FEATURE_LABELS = {
-    "form_diff": "Recent form (last 10)",
-    "h2h_a": "Head-to-head record",
-    "venue_diff": "Record at this venue",
-    "home": "Home advantage",
-    "team_a_won_toss": "Won the toss",
+    "form_diff": "Recent form",
+    "h2h_a": "Head-to-head",
+    "venue_diff": "Venue record",
+    "home": "Home",
+    "team_a_won_toss": "Toss",
     "team_a_bats_first": "Batting first",
 }
 
@@ -102,7 +103,18 @@ st.progress(float(p_a))
 st.subheader("Why?")
 st.caption(f"Each bar is a feature's push on the log-odds. Positive favours {team_a}, "
            f"negative favours {team_b}. The bars add up to the prediction.")
-st.bar_chart(table.set_index("feature")["contribution"], horizontal=True)
+# Biggest push at the top; colour shows which team it favours.
+chart_data = table.assign(size=table["contribution"].abs(),
+                          favours=np.where(table["contribution"] >= 0, team_a, team_b))
+chart = alt.Chart(chart_data).mark_bar().encode(
+    x=alt.X("contribution:Q", title="Push on log-odds"),
+    y=alt.Y("feature:N", title=None,
+            sort=alt.EncodingSortField(field="size", order="descending")),
+    color=alt.Color("favours:N", title="Favours",
+                    scale=alt.Scale(domain=[team_a, team_b], range=["#1f77b4", "#ff7f0e"])),
+    tooltip=["feature", alt.Tooltip("contribution:Q", format=".3f")],
+)
+st.altair_chart(chart)
 with st.expander("Feature values"):
     st.dataframe(table.round(3), hide_index=True)
 

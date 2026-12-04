@@ -2,6 +2,7 @@ pandas==3.0.5
 numpy==2.5.2
 scikit-learn==1.9.1
 scipy==1.18.1
+altair==6.3.0
 xgboost==3.4.1
 matplotlib==3.11.1
 streamlit==1.67.0
